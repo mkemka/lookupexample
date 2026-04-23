@@ -117,6 +117,18 @@ up() {
     exit 2
   fi
 
+  # If ports are already bound, refuse to start duplicate services.
+  for pair in "gemma:$GEMMA_PORT" "embed:$QWEN_EMBED_PORT" "api:$API_PORT"; do
+    name="${pair%%:*}"; port="${pair##*:}"
+    if ss -tlnH "sport = :$port" 2>/dev/null | grep -q ":$port "; then
+      if ! _running "$name"; then
+        echo "[up] WARNING: port $port ($name) is in use by an untracked process."
+        echo "        Run '$0 down' to reap orphans, then '$0 up' again."
+        exit 3
+      fi
+    fi
+  done
+
   _start_bg gemma "$HERE/start_gemma.sh"
   _start_bg embed "$HERE/start_qwen_embed.sh"
 
@@ -131,10 +143,30 @@ up() {
   status
 }
 
+_kill_port() {
+  local label="$1" port="$2"
+  local pids
+  pids=$(ss -tlnpH "sport = :$port" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u | tr '\n' ' ')
+  if [[ -z "$pids" ]]; then
+    # fallback to lsof
+    pids=$(lsof -t -i ":$port" 2>/dev/null | tr '\n' ' ' || true)
+  fi
+  if [[ -n "$pids" ]]; then
+    echo "[down] reaping orphan on :$port ($label) pids=$pids"
+    kill $pids 2>/dev/null || true
+    sleep 0.5
+    kill -9 $pids 2>/dev/null || true
+  fi
+}
+
 down() {
   _stop api
   _stop embed
   _stop gemma
+  # Reap anything else that grabbed our ports (e.g. a manual 'uv run uvicorn').
+  _kill_port api "$API_PORT"
+  _kill_port gemma "$GEMMA_PORT"
+  _kill_port embed "$QWEN_EMBED_PORT"
   if command -v docker >/dev/null 2>&1; then
     echo "[down] stopping Qdrant"
     docker compose stop qdrant >/dev/null 2>&1 || true
