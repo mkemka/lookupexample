@@ -75,11 +75,25 @@ def materialise(dataset_id: str, split: str, out_dir: Path, n: int) -> list[dict
     ds = load_dataset(dataset_id, split=split, verification_mode="no_checks")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Best-effort column detection. financial-qa-dataset uses: question, answer, context.
+    # Column detection — adityarane/financial-qa-dataset uses capitalised plurals:
+    # Questions, Answers, Contexts, Document, Page_no, Year, Sector, Entity, Document_Type, Quarter
     cols = set(ds.column_names)
-    q_col = next((c for c in ("question", "Question", "q", "query") if c in cols), None)
-    a_col = next((c for c in ("answer", "Answer", "a", "gold") if c in cols), None)
-    c_col = next((c for c in ("context", "Context", "passage", "document") if c in cols), None)
+
+    def _pick(*names):
+        for n in names:
+            if n in cols:
+                return n
+        return None
+
+    q_col = _pick("Questions", "Question", "question", "q", "query")
+    a_col = _pick("Answers", "Answer", "answer", "a", "gold")
+    c_col = _pick("Contexts", "Context", "context", "passage")
+    doc_col = _pick("Document", "document", "source", "title")
+    page_col = _pick("Page_no", "page", "Page", "Page_No_Full_Doc")
+    year_col = _pick("Year", "year")
+    sector_col = _pick("Sector", "sector")
+    entity_col = _pick("Entity", "entity", "Company", "company")
+
     if not (q_col and a_col):
         raise RuntimeError(f"Could not find question/answer columns in {ds.column_names}")
 
@@ -93,8 +107,22 @@ def materialise(dataset_id: str, split: str, out_dir: Path, n: int) -> list[dict
         doc_id = _hash(ctx if ctx else f"{q}|{a}|{i}")
         fname = f"fin_{i:05d}_{doc_id}.md"
         path = out_dir / fname
+
+        meta_lines = []
+        for label, col in (
+            ("document", doc_col),
+            ("entity", entity_col),
+            ("sector", sector_col),
+            ("year", year_col),
+            ("page", page_col),
+        ):
+            if col and r.get(col) not in (None, ""):
+                meta_lines.append(f"- {label}: {r[col]}")
+        meta_block = ("\n".join(meta_lines) + "\n\n") if meta_lines else ""
+
         content = (
             f"# Financial QA doc {i} (doc_id={doc_id})\n\n"
+            f"{meta_block}"
             f"{ctx.strip()}\n\n"
             f"---\n_source: {dataset_id} split={split} idx={i}_\n"
         )
