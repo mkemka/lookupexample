@@ -30,7 +30,10 @@ if [[ ! -x "$LLAMA_SERVER_BIN" ]]; then
 fi
 
 # ----- Gemma 4 E2B Q4_K_M -----
-: "${GEMMA_HF_REPO:=ggml-org/gemma-4-E2B-it-GGUF}"
+# Verified: unsloth/gemma-4-E2B-it-GGUF has Q4_K_M (3.1 GB).
+# ggml-org/gemma-4-E2B-it-GGUF only publishes Q8_0 + bf16.
+# lmstudio-community/gemma-4-E2B-it-GGUF also has Q4_K_M if unsloth becomes rate-limited.
+: "${GEMMA_HF_REPO:=unsloth/gemma-4-E2B-it-GGUF}"
 : "${GEMMA_HF_FILE:=gemma-4-E2B-it-Q4_K_M.gguf}"
 GEMMA_TARGET="${GEMMA_MODEL_PATH:-$MODELS_DIR/$GEMMA_HF_FILE}"
 
@@ -42,20 +45,29 @@ QWEN_EMBED_TARGET="${QWEN_EMBED_MODEL_PATH:-$MODELS_DIR/$QWEN_EMBED_HF_FILE}"
 fetch() {
   local repo="$1" file="$2" out="$3"
   if [[ -s "$out" ]]; then
-    echo "[prepare] present: $out"
+    echo "[prepare] present: $out ($(du -h "$out" | awk '{print $1}'))"
     return 0
   fi
   echo "[prepare] fetching $repo/$file -> $out"
   mkdir -p "$(dirname "$out")"
+  # Pre-flight: verify repo/file exists before starting the long download.
   local url="https://huggingface.co/${repo}/resolve/main/${file}?download=true"
+  local code
+  code=$(curl -sI -L -o /dev/null -w '%{http_code}' "$url")
+  if [[ "$code" != "200" ]]; then
+    echo "ERROR: $url returned HTTP $code" >&2
+    echo "       Check GEMMA_HF_REPO/GEMMA_HF_FILE (or QWEN_* equivalents) in .env." >&2
+    echo "       Known-good Gemma Q4 repos: unsloth/gemma-4-E2B-it-GGUF, lmstudio-community/gemma-4-E2B-it-GGUF" >&2
+    return 1
+  fi
   if command -v huggingface-cli >/dev/null 2>&1; then
-    huggingface-cli download "$repo" "$file" --local-dir "$(dirname "$out")" --local-dir-use-symlinks False
-    # HF CLI saves as file basename; normalise
-    if [[ "$(dirname "$out")/$file" != "$out" ]]; then
-      mv -f "$(dirname "$out")/$file" "$out"
+    huggingface-cli download "$repo" "$file" --local-dir "$(dirname "$out")"
+    local downloaded="$(dirname "$out")/$file"
+    if [[ "$downloaded" != "$out" && -f "$downloaded" ]]; then
+      mv -f "$downloaded" "$out"
     fi
   else
-    curl -L --fail -o "$out.partial" "$url"
+    curl -L --fail --progress-bar -o "$out.partial" "$url"
     mv "$out.partial" "$out"
   fi
 }
