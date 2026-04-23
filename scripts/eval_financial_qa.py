@@ -128,7 +128,7 @@ def materialise(dataset_id: str, splits: list[str], out_dir: Path, n: int) -> li
             f"# Financial QA doc {i} (doc_id={doc_id})\n\n"
             f"{meta_block}"
             f"{ctx.strip()}\n\n"
-            f"---\n_source: {dataset_id} split={split} idx={i}_\n"
+            f"---\n_source: {dataset_id} splits={splits} idx={i}_\n"
         )
         if not path.exists():
             path.write_text(content, encoding="utf-8")
