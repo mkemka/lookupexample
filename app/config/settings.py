@@ -7,9 +7,20 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Project root = the directory containing this file's parent-parent (app/config -> app -> root).
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+
 
 def _csv(s: str) -> list[str]:
     return [x.strip() for x in s.split(",") if x.strip()]
+
+
+def _abs(p: str | Path) -> str:
+    """Resolve a path relative to the project root unless it's already absolute."""
+    path = Path(p)
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    return str(path.resolve())
 
 
 class Settings(BaseSettings):
@@ -112,9 +123,22 @@ class Settings(BaseSettings):
         Path(self.data_dir).mkdir(parents=True, exist_ok=True)
         Path(self.ingest_state_db).parent.mkdir(parents=True, exist_ok=True)
 
+    def resolve_paths(self) -> None:
+        """Rewrite all relative file/dir paths to be absolute from the project root.
+        Safe to call repeatedly; absolute paths are left untouched.
+        """
+        self.models_dir = _abs(self.models_dir)
+        self.data_dir = _abs(self.data_dir)
+        self.ingest_state_db = _abs(self.ingest_state_db)
+        self.gemma_model_path = _abs(self.gemma_model_path)
+        self.qwen_embed_model_path = _abs(self.qwen_embed_model_path)
+        self.prompt_system_path = _abs(self.prompt_system_path)
+        self.prompt_user_path = _abs(self.prompt_user_path)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     s = Settings()
+    s.resolve_paths()
     s.ensure_dirs()
     return s

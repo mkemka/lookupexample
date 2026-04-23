@@ -123,8 +123,8 @@ up() {
   _wait_http gemma "http://${GEMMA_HOST}:${GEMMA_PORT}/health" 180
   _wait_http embed "http://${QWEN_EMBED_HOST}:${QWEN_EMBED_PORT}/health" 180
 
-  # API last — it depends on the other three.
-  _start_bg api bash -c "uv run uvicorn app.api.main:app --host 0.0.0.0 --port ${API_PORT}"
+  # API last — it depends on the other three. Force CWD to project root.
+  _start_bg api bash -c "cd '$ROOT' && exec uv run uvicorn app.api.main:app --host 0.0.0.0 --port ${API_PORT}"
   _wait_http api "http://127.0.0.1:${API_PORT}/health" 60
 
   echo
