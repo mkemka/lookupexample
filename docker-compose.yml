@@ -1,0 +1,29 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: rag10k-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__HTTP_PORT: 6333
+      QDRANT__SERVICE__GRPC_PORT: 6334
+
+  api:
+    build: .
+    container_name: rag10k-api
+    restart: unless-stopped
+    depends_on:
+      - qdrant
+    network_mode: "host"
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./app/prompts:/app/app/prompts
+    command: uvicorn app.api.main:app --host 0.0.0.0 --port ${API_PORT:-8000}
+
+# Note: llama.cpp services (Gemma, Qwen embed, reranker) run on the HOST,
+# not in docker, to get direct CUDA access. See scripts/start_*.sh.

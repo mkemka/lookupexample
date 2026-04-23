@@ -1,0 +1,70 @@
+[project]
+name = "rag10k"
+version = "0.1.0"
+description = "Fully local RAG over 10k+ docs: Qwen embeddings + Gemma 4 E2B via llama.cpp + LangChain + Qdrant"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.4",
+    "httpx>=0.27",
+    "qdrant-client>=1.11",
+    "langchain>=0.3",
+    "langchain-core>=0.3",
+    "langchain-community>=0.3",
+    "langchain-text-splitters>=0.3",
+    "tiktoken>=0.7",
+    "pypdf>=4.3",
+    "python-docx>=1.1",
+    "beautifulsoup4>=4.12",
+    "markdown-it-py>=3.0",
+    "lxml>=5.2",
+    "typer>=0.12",
+    "rich>=13.7",
+    "tenacity>=9.0",
+    "python-dotenv>=1.0",
+    "structlog>=24.4",
+    "sse-starlette>=2.1",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+rerank = [
+    "torch>=2.3",
+    "transformers>=4.44",
+    "sentencepiece>=0.2",
+]
+eval = [
+    "datasets>=3.0",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "respx>=0.21",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[project.scripts]
+rag10k = "app.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

@@ -1,0 +1,7 @@
+Question:
+{question}
+
+Evidence:
+{evidence}
+
+Answer the question using only the evidence above. Cite with [#] indices.
