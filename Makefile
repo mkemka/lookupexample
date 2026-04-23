@@ -1,46 +1,41 @@
-.PHONY: help install prep up down api gemma embed rerank ingest query health smoke test bench fmt lint clean
+.PHONY: help install prep up down status restart logs api-logs gemma-logs embed-logs ingest query health smoke test bench fmt lint clean
 
 help:
 	@echo "Targets:"
 	@echo "  install      uv sync (Python deps)"
 	@echo "  prep         Download/verify GGUF models"
-	@echo "  up           Start Qdrant + API (docker compose)"
-	@echo "  down         Stop docker services"
-	@echo "  gemma        Start Gemma llama-server (foreground)"
-	@echo "  embed        Start Qwen embedding llama-server (foreground)"
-	@echo "  rerank       Start Qwen reranker (foreground)"
-	@echo "  api          Run API locally (no docker)"
+	@echo "  up           Start ALL services: Qdrant + Gemma + Qwen-embed + API"
+	@echo "  down         Stop all services"
+	@echo "  restart      down + up"
+	@echo "  status       Show per-service status"
+	@echo "  logs SVC=    Tail logs (SVC=gemma|embed|api, default api)"
 	@echo "  ingest DIR=  Index a directory"
 	@echo "  query Q=     One-shot query"
-	@echo "  health       Check all services"
+	@echo "  health       Check all services via API /health"
 	@echo "  smoke        End-to-end smoke test"
 	@echo "  test         Run unit tests"
-	@echo "  bench        Run benchmarks"
+	@echo "  bench        Run benchmarks (adityarane/financial-qa-dataset)"
 
 install:
-	uv sync
+	uv sync --extra dev --extra eval
 
 prep:
 	./scripts/prepare_models.sh
 
 up:
-	docker compose up -d qdrant
-	@echo "Qdrant up. Run 'make gemma' and 'make embed' in separate terminals, then 'make api'."
+	./scripts/services.sh up
 
 down:
-	docker compose down
+	./scripts/services.sh down
 
-gemma:
-	./scripts/start_gemma.sh
+restart:
+	./scripts/services.sh restart
 
-embed:
-	./scripts/start_qwen_embed.sh
+status:
+	./scripts/services.sh status
 
-rerank:
-	./scripts/start_qwen_rerank.sh
-
-api:
-	uv run uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload
+logs:
+	./scripts/services.sh logs $(SVC)
 
 ingest:
 	@test -n "$(DIR)" || (echo "Usage: make ingest DIR=path/to/docs" && exit 1)

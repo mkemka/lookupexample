@@ -18,9 +18,10 @@ data/ingest_state.sqlite*
 data/sample_corpus/
 !data/.gitkeep
 
-# Logs
+# Logs / runtime state
 logs/
 *.log
+.run/
 
 # OS
 .DS_Store

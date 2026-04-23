@@ -5,24 +5,21 @@ Fully local RAG over 10,000+ documents. Retrieval via Qwen embeddings, generatio
 ## Quickstart
 
 ```bash
-# 1. Prep models (downloads GGUF artifacts into ./data/models)
-./scripts/prepare_models.sh
+make install       # uv sync (dev + eval extras)
+make prep          # download Gemma 4 E2B Q4_K_M + Qwen3-Embed GGUFs
+make up            # start Qdrant + Gemma + Qwen-embed + API (one command)
 
-# 2. Start infrastructure (Qdrant + API)
-docker compose up -d
+make status        # all four services green?
+make ingest DIR=./data/sample_corpus
+make query Q="what does X do?"
 
-# 3. Start llama.cpp model services (Gemma + Qwen embed)
-./scripts/start_qwen_embed.sh &
-./scripts/start_gemma.sh &
+make down          # stop everything
+make logs SVC=api  # tail api | gemma | embed
+```
 
-# 4. Python env
-uv sync
-
-# 5. Ingest a folder
-uv run rag10k ingest ./data/sample_corpus
-
-# 6. Ask a question
-uv run rag10k query "what does X do?"
+Manual equivalents:
+```bash
+./scripts/services.sh up|down|status|restart|logs [gemma|embed|api]
 ```
 
 ## Architecture
