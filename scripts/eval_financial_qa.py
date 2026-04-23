@@ -62,17 +62,21 @@ def _hash(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()[:16]
 
 
-def materialise(dataset_id: str, split: str, out_dir: Path, n: int) -> list[dict]:
+def materialise(dataset_id: str, splits: list[str], out_dir: Path, n: int) -> list[dict]:
     """Returns list of rows; writes each row's context to out_dir as a .md file."""
     try:
-        from datasets import load_dataset
+        from datasets import concatenate_datasets, load_dataset
     except ImportError:
         print("ERROR: pip install datasets", file=sys.stderr)
         sys.exit(2)
 
     # verification_mode="no_checks": the HF card's recorded split sizes drift
     # from the published parquet on this dataset and trip NonMatchingSplitsSizesError.
-    ds = load_dataset(dataset_id, split=split, verification_mode="no_checks")
+    parts = [
+        load_dataset(dataset_id, split=sp, verification_mode="no_checks") for sp in splits
+    ]
+    ds = parts[0] if len(parts) == 1 else concatenate_datasets(parts)
+    print(f"[eval] dataset rows available: {len(ds)} across splits={splits}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Column detection — adityarane/financial-qa-dataset uses capitalised plurals:
@@ -193,7 +197,8 @@ def score_row(row: dict, chat: dict, hits: list[dict]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default="adityarane/financial-qa-dataset")
-    ap.add_argument("--split", default="train")
+    ap.add_argument("--split", default="train",
+                    help="Comma-separated splits, e.g. 'train' or 'train,test' or 'all'")
     ap.add_argument("--n", type=int, default=50)
     ap.add_argument("--ingest-dir", type=Path, default=Path("./data/financial_qa"))
     ap.add_argument("--top-k", type=int, default=10)
@@ -202,8 +207,12 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    print(f"[eval] dataset={args.dataset} split={args.split} n={args.n}")
-    rows = materialise(args.dataset, args.split, args.ingest_dir, args.n)
+    if args.split == "all":
+        splits = ["train", "test"]
+    else:
+        splits = [s.strip() for s in args.split.split(",") if s.strip()]
+    print(f"[eval] dataset={args.dataset} splits={splits} n={args.n}")
+    rows = materialise(args.dataset, splits, args.ingest_dir, args.n)
     print(f"[eval] wrote {len(rows)} docs to {args.ingest_dir}")
 
     if not args.skip_ingest:
@@ -256,6 +265,50 @@ def main() -> None:
     rep_dir.mkdir(parents=True, exist_ok=True)
     (rep_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     (rep_dir / "results.jsonl").write_text("\n".join(json.dumps(r) for r in results))
+
+    # Markdown report with samples.
+    lats = sorted(r["latency_s"] for r in results)
+    def _pct(p): return lats[min(len(lats) - 1, int(p / 100 * len(lats)))]
+    md = ["# rag10k eval report",
+          "",
+          f"- **dataset:** {args.dataset}",
+          f"- **splits:** {splits}",
+          f"- **n queries:** {n}",
+          f"- **timestamp:** {stamp}",
+          "",
+          "## Metrics",
+          "",
+          "| metric | value |",
+          "| --- | --- |",
+          f"| exact_match_rate | {summary['exact_match_rate']:.3f} |",
+          f"| substring_match_rate | {summary['substring_match_rate']:.3f} |",
+          f"| citation_hit_rate | {summary['citation_hit_rate']:.3f} |",
+          f"| retrieval_hit_rate | {summary['retrieval_hit_rate']:.3f} |",
+          f"| mean_retrieval_rank | {summary['mean_retrieval_rank']:.2f} |",
+          f"| mean_latency_s | {summary['mean_latency_s']:.2f} |",
+          f"| p50_latency_s | {_pct(50):.2f} |",
+          f"| p95_latency_s | {_pct(95):.2f} |",
+          f"| p99_latency_s | {_pct(99):.2f} |",
+          "",
+          "## Sample answers (first 20)",
+          ""]
+    for r in results[:20]:
+        md.append(f"### [{r['idx']:04d}] {r['question']}")
+        md.append(f"- gold: `{r['gold']}`")
+        md.append(f"- answer: `{(r['answer'] or '')[:400].replace(chr(10), ' ')}`")
+        md.append(f"- em={r['exact_match']}  sub={r['substring_match']}  "
+                  f"cite={r['citation_hit']}  rh={r['retrieval_hit']}@{r['retrieval_rank']}  "
+                  f"t={r['latency_s']:.2f}s")
+        md.append("")
+    # 10 worst-latency rows, to surface tail behaviour.
+    worst = sorted(results, key=lambda r: r["latency_s"], reverse=True)[:10]
+    md.append("## Latency tail (10 slowest)")
+    md.append("")
+    md.append("| idx | t (s) | q |")
+    md.append("| --- | --- | --- |")
+    for r in worst:
+        md.append(f"| {r['idx']} | {r['latency_s']:.2f} | {r['question'][:80]} |")
+    (rep_dir / "report.md").write_text("\n".join(md))
     print(f"[eval] wrote report to {rep_dir}")
 
 
