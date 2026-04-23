@@ -70,7 +70,9 @@ def materialise(dataset_id: str, split: str, out_dir: Path, n: int) -> list[dict
         print("ERROR: pip install datasets", file=sys.stderr)
         sys.exit(2)
 
-    ds = load_dataset(dataset_id, split=split)
+    # verification_mode="no_checks": the HF card's recorded split sizes drift
+    # from the published parquet on this dataset and trip NonMatchingSplitsSizesError.
+    ds = load_dataset(dataset_id, split=split, verification_mode="no_checks")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Best-effort column detection. financial-qa-dataset uses: question, answer, context.

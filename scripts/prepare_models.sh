@@ -73,19 +73,15 @@ fetch() {
 }
 
 validate_gguf() {
+  # Cheap GGUF magic check: first 4 bytes are "GGUF".
   local model="$1"
-  echo "[prepare] validating with llama-server --help load of $model"
-  # Quick parse check: llama-cli --help is cheaper; use `llama-gguf` if available.
-  if command -v llama-gguf >/dev/null 2>&1; then
-    llama-gguf "$model" r >/dev/null
-  else
-    # Fall back to a 1-token dry run via llama-cli if present
-    if command -v llama-cli >/dev/null 2>&1; then
-      llama-cli -m "$model" -n 1 -p "hi" --no-display-prompt >/dev/null 2>&1 || {
-        echo "WARN: llama-cli dry run failed for $model (may still work at serve-time)" >&2
-      }
-    fi
+  local magic
+  magic=$(head -c 4 "$model" 2>/dev/null)
+  if [[ "$magic" != "GGUF" ]]; then
+    echo "ERROR: $model is not a GGUF file (bad magic bytes)" >&2
+    return 1
   fi
+  echo "[prepare] validated: $model"
 }
 
 fetch "$GEMMA_HF_REPO" "$GEMMA_HF_FILE" "$GEMMA_TARGET"
